@@ -1,0 +1,12 @@
+---
+description: Load Continuum handoff when resuming a build
+alwaysApply: true
+---
+
+When the user says `continue build`, `resume build`, or `/continuum`:
+
+1. If `~/.continuum/config.json` has `"enabled": true`, use the Continuum MCP tool `memory_get_handoff`.
+2. Treat **Decisions** in the handoff as locked; start with the first **Next** item.
+3. Do not ask the user to paste a previous thread.
+
+When finishing a substantial task, call `memory_commit` with `finalize: true`.

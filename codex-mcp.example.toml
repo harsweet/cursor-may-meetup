@@ -1,0 +1,9 @@
+# Add to ~/.codex/config.toml or .codex/config.toml in a trusted project
+
+[mcp_servers.continuum]
+command = "node"
+args = ["/absolute/path/to/cursor-may-meetup/packages/continuum-mcp/dist/index.js"]
+enabled = true
+
+[mcp_servers.continuum.env]
+CONTINUUM_DATA_DIR = "/Users/you/.continuum"

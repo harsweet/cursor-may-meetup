@@ -1,0 +1,14 @@
+{
+  "name": "continuum",
+  "private": true,
+  "workspaces": [
+    "packages/continuum-mcp",
+    "packages/dashboard"
+  ],
+  "scripts": {
+    "build": "npm run build -w continuum-mcp && npm run build -w dashboard",
+    "dev": "npm run dev -w continuum-mcp",
+    "dev:dashboard": "npm run dev -w dashboard",
+    "start": "node packages/continuum-mcp/dist/index.js"
+  }
+}

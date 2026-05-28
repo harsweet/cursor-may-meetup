@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "continuum": {
+      "command": "node",
+      "args": ["packages/continuum-mcp/dist/index.js"],
+      "env": {
+        "CONTINUUM_DATA_DIR": "${userHome}/.continuum"
+      }
+    }
+  }
+}
