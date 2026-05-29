@@ -1,9 +1,22 @@
 import { useEffect, useState } from "react";
+import { useOutletContext } from "react-router-dom";
 import { api, type Config, type SummaryMode } from "../api";
+import { CaptureStatus, PageHeader } from "../components/Layout";
+import { IconExternalLink } from "../components/icons";
+import { Card, CardBody } from "../components/ui/Card";
+import { Input, Select } from "../components/ui/Input";
+import { Toggle } from "../components/ui/Toggle";
+
+type OutletContext = {
+  enabled?: boolean;
+  setEnabled?: (v: boolean) => void;
+};
 
 export default function SettingsPage() {
+  const { setEnabled } = useOutletContext<OutletContext>();
   const [config, setConfig] = useState<Config | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     api.getConfig().then(setConfig).catch(console.error);
@@ -11,116 +24,151 @@ export default function SettingsPage() {
 
   const update = async (patch: Partial<Config>) => {
     setSaving(true);
+    setSaved(false);
     try {
       const next = await api.updateConfig(patch);
       setConfig(next);
+      if ("enabled" in patch) setEnabled?.(next.enabled);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
     } finally {
       setSaving(false);
     }
   };
 
   if (!config) {
-    return <p className="text-[var(--color-text-muted)]">Loading…</p>;
+    return (
+      <div className="space-y-4 animate-fade-in">
+        <div className="h-8 w-40 skeleton rounded" />
+        <div className="h-48 skeleton rounded-xl" />
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-8 max-w-lg">
-      <div>
-        <h2 className="text-2xl font-semibold">Settings</h2>
-        <p className="text-sm text-[var(--color-text-muted)] mt-1">
-          Control capture, summarization, and dashboard
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        title="Settings"
+        description="Configure capture, summarization, and the local dashboard."
+        action={
+          saved ? (
+            <span className="text-xs text-[var(--color-success)] font-medium">
+              Saved
+            </span>
+          ) : saving ? (
+            <span className="text-xs text-[var(--color-text-faint)]">
+              Saving…
+            </span>
+          ) : null
+        }
+      />
 
-      <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="font-medium">Continuum enabled</p>
-            <p className="text-xs text-[var(--color-text-muted)] mt-1">
-              When off, MCP tools and hooks skip capture
+      <div className="space-y-4 animate-fade-in-delay-1">
+        <Card>
+          <CardBody className="space-y-6">
+            <Toggle
+              checked={config.enabled}
+              onChange={(enabled) => update({ enabled })}
+              label="Continuum enabled"
+              description="When off, MCP tools and hooks skip capture entirely."
+            />
+            <div className="pt-2">
+              <CaptureStatus enabled={config.enabled} />
+            </div>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody className="space-y-5">
+            <p className="text-xs uppercase tracking-wider text-[var(--color-text-faint)] font-medium">
+              Summarization
             </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={config.enabled}
-            onClick={() => update({ enabled: !config.enabled })}
-            className={`relative w-12 h-7 rounded-full transition-colors ${
-              config.enabled ? "bg-indigo-600" : "bg-zinc-700"
-            }`}
-          >
-            <span
-              className={`absolute top-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                config.enabled ? "left-6" : "left-1"
-              }`}
-            />
-          </button>
-        </div>
 
-        <div>
-          <label className="text-sm font-medium">Default mode</label>
-          <select
-            value={config.defaultMode}
-            onChange={(e) =>
-              update({ defaultMode: e.target.value as SummaryMode })
-            }
-            className="mt-2 w-full px-4 py-2 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] text-sm"
-          >
-            <option value="concise">Concise (~400 tokens)</option>
-            <option value="medium">Medium (~1200 tokens)</option>
-            <option value="detailed">Detailed (~3000 tokens)</option>
-          </select>
-        </div>
+            <div>
+              <label className="text-sm font-medium">Default mode</label>
+              <p className="text-xs text-[var(--color-text-muted)] mt-1 mb-2">
+                Controls handoff size for new threads and copy operations.
+              </p>
+              <Select
+                value={config.defaultMode}
+                onChange={(e) =>
+                  update({ defaultMode: e.target.value as SummaryMode })
+                }
+              >
+                <option value="concise">Concise (~400 tokens)</option>
+                <option value="medium">Medium (~1,200 tokens)</option>
+                <option value="detailed">Detailed (~3,000 tokens)</option>
+              </Select>
+            </div>
 
-        <div>
-          <label className="text-sm font-medium">Auto-summarize</label>
-          <select
-            value={config.autoSummarize}
-            onChange={(e) =>
-              update({
-                autoSummarize: e.target.value as Config["autoSummarize"],
-              })
-            }
-            className="mt-2 w-full px-4 py-2 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] text-sm"
-          >
-            <option value="on_commit">On commit only (recommended)</option>
-            <option value="every_n_turns">Every N turns</option>
-          </select>
-        </div>
+            <div>
+              <label className="text-sm font-medium">Auto-summarize</label>
+              <p className="text-xs text-[var(--color-text-muted)] mt-1 mb-2">
+                When to run incremental summarization over new turns.
+              </p>
+              <Select
+                value={config.autoSummarize}
+                onChange={(e) =>
+                  update({
+                    autoSummarize: e.target.value as Config["autoSummarize"],
+                  })
+                }
+              >
+                <option value="on_commit">On commit only (recommended)</option>
+                <option value="every_n_turns">Every N turns</option>
+              </Select>
+            </div>
 
-        {config.autoSummarize === "every_n_turns" && (
-          <div>
-            <label className="text-sm font-medium">Turns before summarize</label>
-            <input
-              type="number"
-              min={3}
-              max={50}
-              value={config.turnsBeforeAutoSummarize}
-              onChange={(e) =>
-                update({
-                  turnsBeforeAutoSummarize: Number(e.target.value),
-                })
-              }
-              className="mt-2 w-full px-4 py-2 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] text-sm"
-            />
-          </div>
-        )}
+            {config.autoSummarize === "every_n_turns" && (
+              <div>
+                <label className="text-sm font-medium">
+                  Turns before summarize
+                </label>
+                <Input
+                  type="number"
+                  min={3}
+                  max={50}
+                  value={config.turnsBeforeAutoSummarize}
+                  onChange={(e) =>
+                    update({
+                      turnsBeforeAutoSummarize: Number(e.target.value),
+                    })
+                  }
+                  className="mt-2"
+                />
+              </div>
+            )}
+          </CardBody>
+        </Card>
 
-        <div className="pt-4 border-t border-[var(--color-border)]">
-          <p className="text-sm font-medium">Dashboard</p>
-          <a
-            href={`http://localhost:${config.port}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-block mt-2 text-indigo-300 hover:text-indigo-200 text-sm"
-          >
-            Open http://localhost:{config.port} ↗
-          </a>
-        </div>
+        <Card>
+          <CardBody className="space-y-3">
+            <p className="text-xs uppercase tracking-wider text-[var(--color-text-faint)] font-medium">
+              Dashboard
+            </p>
+            <p className="text-sm text-[var(--color-text-muted)]">
+              Served locally by the MCP process on port{" "}
+              <span className="font-mono text-[var(--color-text)]">
+                {config.port}
+              </span>
+              .
+            </p>
+            <a
+              href={`http://localhost:${config.port}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm text-[var(--color-accent-bright)] hover:text-[var(--color-accent)] transition-colors"
+            >
+              Open dashboard
+              <IconExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </CardBody>
+        </Card>
 
-        {saving && (
-          <p className="text-xs text-[var(--color-text-muted)]">Saving…</p>
-        )}
+        <p className="text-xs text-[var(--color-text-faint)] px-1">
+          Data is stored locally in{" "}
+          <code className="font-mono">~/.continuum/</code>. No cloud sync.
+        </p>
       </div>
     </div>
   );

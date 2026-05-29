@@ -1,22 +1,36 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useOutletContext } from "react-router-dom";
 import { api, type Thread } from "../api";
 import { ToolBadge, ModeBadge } from "../components/Badge";
+import { PageHeader } from "../components/Layout";
+import { IconImport, IconSearch, IconThreads } from "../components/icons";
+import { Button } from "../components/ui/Button";
+import { Card, CardBody } from "../components/ui/Card";
+import { EmptyState } from "../components/ui/EmptyState";
+import { SearchInput, Textarea } from "../components/ui/Input";
+import { ThreadListSkeleton } from "../components/ui/Skeleton";
+import { formatProjectPath, formatRelativeTime } from "../lib/format";
+
+type OutletContext = {
+  enabled?: boolean;
+  setEnabled?: (v: boolean) => void;
+};
 
 export default function ThreadsPage() {
+  const { enabled, setEnabled } = useOutletContext<OutletContext>();
   const [threads, setThreads] = useState<Thread[]>([]);
-  const [enabled, setEnabled] = useState(false);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [importOpen, setImportOpen] = useState(false);
   const [transcript, setTranscript] = useState("");
+  const [importing, setImporting] = useState(false);
 
   const load = async () => {
     setLoading(true);
     try {
       const data = await api.listThreads(search || undefined);
       setThreads(data.threads);
-      setEnabled(data.enabled);
+      setEnabled?.(data.enabled);
     } catch (e) {
       console.error(e);
     } finally {
@@ -28,105 +42,182 @@ export default function ThreadsPage() {
     load();
   }, [search]);
 
+  const stats = useMemo(() => {
+    const totalTurns = threads.reduce((n, t) => n + (t.turnCount ?? 0), 0);
+    const withSummary = threads.filter((t) => t.summaryPreview).length;
+    return { totalTurns, withSummary };
+  }, [threads]);
+
   const handleImport = async () => {
     if (!transcript.trim()) return;
-    await api.importTranscript(transcript);
-    setTranscript("");
-    setImportOpen(false);
-    load();
+    setImporting(true);
+    try {
+      await api.importTranscript(transcript);
+      setTranscript("");
+      setImportOpen(false);
+      await load();
+    } finally {
+      setImporting(false);
+    }
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-semibold">Threads</h2>
-          <p className="text-[var(--color-text-muted)] text-sm mt-1">
-            {enabled ? "Capture is on" : "Capture is off — enable in Settings"}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <input
-            type="search"
-            placeholder="Filter by project…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="px-4 py-2 rounded-lg bg-[var(--color-surface-elevated)] border border-[var(--color-border)] text-sm w-48 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
-          />
-          <button
-            type="button"
+    <div>
+      <PageHeader
+        title="Threads"
+        description={
+          enabled
+            ? "Memory capture is running — sessions are saved automatically."
+            : "Capture is off. Enable it in Settings to start saving sessions."
+        }
+        action={
+          <Button
+            variant={importOpen ? "primary" : "secondary"}
             onClick={() => setImportOpen(!importOpen)}
-            className="px-4 py-2 rounded-lg border border-[var(--color-border)] text-sm hover:bg-white/5 transition-colors"
           >
-            Import transcript
-          </button>
-        </div>
-      </div>
+            <IconImport className="w-4 h-4" />
+            Import
+          </Button>
+        }
+      />
 
-      {importOpen && (
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4 space-y-3">
-          <p className="text-sm text-[var(--color-text-muted)]">
-            Paste a chat export (lines starting with User: / Assistant:)
-          </p>
-          <textarea
-            value={transcript}
-            onChange={(e) => setTranscript(e.target.value)}
-            rows={6}
-            className="w-full rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] p-3 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
-          />
-          <button
-            type="button"
-            onClick={handleImport}
-            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-medium transition-colors"
-          >
-            Import & save
-          </button>
+      {!loading && threads.length > 0 && (
+        <div className="grid grid-cols-3 gap-3 mb-6 animate-fade-in-delay-1">
+          <StatCard label="Threads" value={threads.length} />
+          <StatCard label="Total turns" value={stats.totalTurns} />
+          <StatCard label="Summarized" value={stats.withSummary} />
         </div>
       )}
 
-      {loading ? (
-        <p className="text-[var(--color-text-muted)]">Loading…</p>
-      ) : threads.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[var(--color-border)] p-12 text-center">
-          <p className="text-[var(--color-text-muted)]">
-            No threads yet. Enable Continuum and build in Cursor, or import a
-            transcript.
-          </p>
-        </div>
-      ) : (
-        <ul className="grid gap-3">
-          {threads.map((t) => (
-            <li key={t.id}>
-              <Link
-                to={`/thread/${t.id}`}
-                className="block rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-5 hover:border-indigo-500/40 hover:shadow-lg hover:shadow-indigo-500/5 transition-all"
+      <div className="mb-6 animate-fade-in-delay-1">
+        <SearchInput
+          type="search"
+          placeholder="Filter by project path…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          icon={<IconSearch className="w-4 h-4" />}
+        />
+      </div>
+
+      {importOpen && (
+        <Card className="mb-6 animate-fade-in">
+          <CardBody className="space-y-4">
+            <div>
+              <p className="text-sm font-medium">Import transcript</p>
+              <p className="text-xs text-[var(--color-text-muted)] mt-1">
+                Paste a chat export with lines starting with{" "}
+                <code className="font-mono text-[var(--color-accent-bright)]">
+                  User:
+                </code>{" "}
+                or{" "}
+                <code className="font-mono text-[var(--color-accent-bright)]">
+                  Assistant:
+                </code>
+              </p>
+            </div>
+            <Textarea
+              value={transcript}
+              onChange={(e) => setTranscript(e.target.value)}
+              rows={8}
+              placeholder="User: How do I set up Continuum?&#10;Assistant: Run npm install and npm run build…"
+            />
+            <div className="flex gap-2">
+              <Button
+                variant="primary"
+                onClick={handleImport}
+                disabled={importing || !transcript.trim()}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-medium truncate">{t.title}</h3>
-                    <p className="text-xs text-[var(--color-text-muted)] mt-1 truncate font-mono">
-                      {t.project_path}
+                {importing ? "Importing…" : "Import & save"}
+              </Button>
+              <Button variant="ghost" onClick={() => setImportOpen(false)}>
+                Cancel
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
+      )}
+
+      {loading ? (
+        <ThreadListSkeleton />
+      ) : threads.length === 0 ? (
+        <EmptyState
+          icon={<IconThreads className="w-5 h-5" />}
+          title="No threads yet"
+          description={
+            enabled
+              ? "Start building in Cursor with Continuum enabled — your sessions will appear here."
+              : "Enable Continuum in Settings, then build in Cursor, or import a transcript above."
+          }
+          action={
+            !enabled ? (
+              <Link to="/settings">
+                <Button variant="primary">Go to Settings</Button>
+              </Link>
+            ) : undefined
+          }
+        />
+      ) : (
+        <ul className="grid gap-2.5">
+          {threads.map((t, i) => (
+            <li
+              key={t.id}
+              className="animate-fade-in"
+              style={{ animationDelay: `${Math.min(i * 40, 200)}ms` }}
+            >
+              <Link to={`/thread/${t.id}`} className="block group">
+                <Card hover className="p-5">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-medium text-[var(--color-text)] group-hover:text-[var(--color-accent-bright)] transition-colors truncate">
+                        {t.title}
+                      </h3>
+                      <p
+                        className="text-xs text-[var(--color-text-faint)] mt-1 truncate font-mono"
+                        title={t.project_path}
+                      >
+                        {formatProjectPath(t.project_path)}
+                      </p>
+                    </div>
+                    <div className="flex gap-1.5 shrink-0">
+                      <ToolBadge tool={t.tool} />
+                      <ModeBadge mode={t.mode} />
+                    </div>
+                  </div>
+
+                  {t.summaryPreview && (
+                    <p className="text-sm text-[var(--color-text-muted)] mt-3 line-clamp-2 leading-relaxed">
+                      {t.summaryPreview}
                     </p>
+                  )}
+
+                  <div className="flex items-center gap-3 mt-4 pt-3 border-t border-[var(--color-border)]">
+                    <span className="text-xs text-[var(--color-text-faint)]">
+                      {t.turnCount ?? 0} turns
+                    </span>
+                    <span className="text-[var(--color-border-strong)]">·</span>
+                    <span className="text-xs text-[var(--color-text-faint)]">
+                      {formatRelativeTime(t.updated_at)}
+                    </span>
                   </div>
-                  <div className="flex gap-2 shrink-0">
-                    <ToolBadge tool={t.tool} />
-                    <ModeBadge mode={t.mode} />
-                  </div>
-                </div>
-                {t.summaryPreview && (
-                  <p className="text-sm text-[var(--color-text-muted)] mt-3 line-clamp-2">
-                    {t.summaryPreview}
-                  </p>
-                )}
-                <p className="text-xs text-[var(--color-text-muted)] mt-3">
-                  {t.turnCount ?? 0} turns ·{" "}
-                  {new Date(t.updated_at).toLocaleString()}
-                </p>
+                </Card>
               </Link>
             </li>
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function StatCard({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-elevated)] px-4 py-3">
+      <p className="text-[10px] uppercase tracking-wider text-[var(--color-text-faint)] font-medium">
+        {label}
+      </p>
+      <p className="font-display text-2xl text-[var(--color-text)] mt-0.5">
+        {value}
+      </p>
     </div>
   );
 }
